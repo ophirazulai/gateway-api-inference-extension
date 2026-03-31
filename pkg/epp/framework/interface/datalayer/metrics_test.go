@@ -33,6 +33,7 @@ func TestMetricsClone(t *testing.T) {
 		WaitingQueueSize:        7,
 		KVCacheUsagePercent:     42.5,
 		KvCacheMaxTokenCapacity: 2048,
+		PreemptionCount:         13,
 		UpdateTime:              time.Now(),
 	}
 

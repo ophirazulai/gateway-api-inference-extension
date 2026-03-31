@@ -32,7 +32,7 @@ import (
 func TestDatasource(t *testing.T) {
 	source := http.NewHTTPDataSource("https", "/metrics", true, MetricsDataSourceType,
 		"metrics-data-source", parseMetrics, PrometheusMetricType)
-	extractor, err := NewModelServerExtractor(defaultTotalQueuedRequestsMetric, "", "", "", "")
+	extractor, err := NewModelServerExtractor(defaultTotalQueuedRequestsMetric, "", "", "", "", "")
 	assert.Nil(t, err, "failed to create extractor")
 
 	dsType := source.TypedName().Type

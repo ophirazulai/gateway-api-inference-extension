@@ -59,6 +59,8 @@ type (
 		LoRASpec string // `json:"loraSpec"`
 		// CacheInfoSpec defines the metrics specification string for retrieving KV cache configuration.
 		CacheInfoSpec string // `json:"cacheInfoSpec"`
+		// PreemptionCountSpec defines the metric specification string for retrieving preemption count.
+		PreemptionCountSpec string // `json:"preemptionCountSpec"`
 	}
 )
 
@@ -96,7 +98,7 @@ func ModelServerExtractorFactory(name string, parameters json.RawMessage, handle
 	}
 
 	extractor, err := NewModelServerExtractor(cfg.QueueRequestsSpec, cfg.RunningRequestsSpec, cfg.KVUsageSpec,
-		cfg.LoRASpec, cfg.CacheInfoSpec)
+		cfg.LoRASpec, cfg.CacheInfoSpec, cfg.PreemptionCountSpec)
 	if err != nil {
 		return nil, err
 	}
@@ -164,6 +166,8 @@ func defaultExtractorConfigParams() (*modelServerExtractorParams, error) {
 	if cfg.CacheInfoSpec, err = fromStringFlag(cacheInfoMetricSpecFlag); err != nil {
 		return nil, err
 	}
+	// Backward-compatible default: preemption metric extraction is opt-in.
+	cfg.PreemptionCountSpec = ""
 
 	return cfg, nil
 }

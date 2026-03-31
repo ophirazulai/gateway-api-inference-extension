@@ -35,17 +35,18 @@ const (
 	defaultKvCacheUsagePercentageMetric = "vllm:kv_cache_usage_perc"
 	defaultLoraInfoMetric               = "vllm:lora_requests_info"
 	defaultCacheInfoMetric              = "vllm:cache_config_info"
+	defaultPreemptionCountMetric        = "vllm:num_preemptions_total"
 )
 
 func TestExtractorExtract(t *testing.T) {
 	ctx := context.Background()
 
-	if _, err := NewModelServerExtractor("vllm: dummy", "", "", "", ""); err == nil {
+	if _, err := NewModelServerExtractor("vllm: dummy", "", "", "", "", ""); err == nil {
 		t.Error("expected to fail to create extractor with invalid specification")
 	}
 
 	extractor, err := NewModelServerExtractor(defaultTotalQueuedRequestsMetric, defaultTotalRunningRequestsMetric,
-		defaultKvCacheUsagePercentageMetric, defaultLoraInfoMetric, defaultCacheInfoMetric)
+		defaultKvCacheUsagePercentageMetric, defaultLoraInfoMetric, defaultCacheInfoMetric, defaultPreemptionCountMetric)
 	if err != nil {
 		t.Fatalf("failed to create extractor: %v", err)
 	}
@@ -166,8 +167,31 @@ func TestExtractorExtract(t *testing.T) {
 						},
 					},
 				},
+				defaultPreemptionCountMetric: &dto.MetricFamily{
+					Type: dto.MetricType_COUNTER.Enum(),
+					Metric: []*dto.Metric{
+						{
+							Counter: &dto.Counter{Value: ptr.To(7.0)},
+						},
+					},
+				},
 			},
 			wantErr: false,
+			updated: true,
+		},
+		{
+			name: "preemption counter metric",
+			data: PrometheusMetricMap{
+				defaultPreemptionCountMetric: &dto.MetricFamily{
+					Type: dto.MetricType_COUNTER.Enum(),
+					Metric: []*dto.Metric{
+						{
+							Counter: &dto.Counter{Value: ptr.To(7.0)},
+						},
+					},
+				},
+			},
+			wantErr: true, // missing other metrics
 			updated: true,
 		},
 	}

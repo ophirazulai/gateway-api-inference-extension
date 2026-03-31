@@ -28,10 +28,11 @@ type Mapping struct {
 	KVCacheUtilization   *Spec
 	LoraRequestInfo      *LoRASpec
 	CacheInfo            *Spec
+	PreemptionCount      *Spec
 }
 
 // NewMapping creates a metrics.Mapping from the input specification strings.
-func NewMapping(queue, running, kvusage, lora, cacheInfo string) (*Mapping, error) {
+func NewMapping(queue, running, kvusage, lora, cacheInfo, preemption string) (*Mapping, error) {
 	var errs []error
 
 	queueSpec, err := parseStringToSpec(queue)
@@ -56,6 +57,11 @@ func NewMapping(queue, running, kvusage, lora, cacheInfo string) (*Mapping, erro
 		errs = append(errs, err)
 	}
 
+	preemptionSpec, err := parseStringToSpec(preemption)
+	if err != nil {
+		errs = append(errs, err)
+	}
+
 	if len(errs) != 0 {
 		return nil, errors.Join(errs...)
 	}
@@ -65,5 +71,6 @@ func NewMapping(queue, running, kvusage, lora, cacheInfo string) (*Mapping, erro
 		KVCacheUtilization:   kvusageSpec,
 		LoraRequestInfo:      loraSpec,
 		CacheInfo:            cacheInfoSpec,
+		PreemptionCount:      preemptionSpec,
 	}, nil
 }
