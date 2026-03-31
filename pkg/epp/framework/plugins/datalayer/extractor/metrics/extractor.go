@@ -172,6 +172,15 @@ func (ext *Extractor) Extract(ctx context.Context, data any, ep fwkdl.Endpoint) 
 		}
 	}
 
+	if spec := mapping.PreemptionCount; spec != nil { // extract preemption count
+		if metric, err := spec.getLatestMetric(families); err != nil {
+			errs = append(errs, err)
+		} else {
+			clone.PreemptionCount = int(extractValue(metric))
+			updated = true
+		}
+	}
+
 	logger := log.FromContext(ctx).WithValues("endpoint", ep.GetMetadata().NamespacedName)
 	if updated {
 		clone.UpdateTime = time.Now()
