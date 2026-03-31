@@ -44,6 +44,8 @@ type (
 		LoRASpec string `json:"loraSpec"`
 		// CacheInfoSpec defines the metrics specification string for retrieving KV cache configuration.
 		CacheInfoSpec string `json:"cacheInfoSpec"`
+		// PreemptionCountSpec defines the metric specification string for retrieving preemption count.
+		PreemptionCountSpec string `json:"preemptionCountSpec"`
 	}
 
 	// Extractor configuration parameters
@@ -69,6 +71,8 @@ var defaultEngineConfigs = []engineConfigParams{
 		KVUsageSpec:         "vllm:kv_cache_usage_perc",
 		LoRASpec:            "vllm:lora_requests_info",
 		CacheInfoSpec:       "vllm:cache_config_info",
+		// Opt-in by default for backward compatibility across model server versions.
+		PreemptionCountSpec: "",
 	},
 	{
 		Name:                "sglang",
@@ -133,6 +137,7 @@ func CoreMetricsExtractorFactory(name string, parameters json.RawMessage, handle
 			engineConfig.KVUsageSpec,
 			engineConfig.LoRASpec,
 			engineConfig.CacheInfoSpec,
+			engineConfig.PreemptionCountSpec,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to create mapping for engine %q: %w", engineConfig.Name, err)

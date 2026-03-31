@@ -331,6 +331,7 @@ func parseWithDatalayerMetrics(t *testing.T, ctx context.Context, urlStr string)
 		KVCacheMetric,
 		LoRAMetric,
 		CacheConfigMetric,
+		"",
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create mapping: %w", err)

@@ -38,6 +38,7 @@ const (
 	defaultKvCacheUsagePercentageMetric = "vllm:kv_cache_usage_perc"
 	defaultLoraInfoMetric               = "vllm:lora_requests_info"
 	defaultCacheInfoMetric              = "vllm:cache_config_info"
+	defaultPreemptionCountMetric        = "vllm:num_preemptions_total"
 )
 
 func TestExtractorExtract(t *testing.T) {
@@ -49,7 +50,7 @@ func TestExtractorExtract(t *testing.T) {
 
 	registry := NewMappingRegistry()
 	mapping, err := NewMapping(defaultTotalQueuedRequestsMetric, defaultTotalRunningRequestsMetric,
-		defaultKvCacheUsagePercentageMetric, defaultLoraInfoMetric, defaultCacheInfoMetric)
+		defaultKvCacheUsagePercentageMetric, defaultLoraInfoMetric, defaultCacheInfoMetric, defaultPreemptionCountMetric)
 	if err != nil {
 		t.Fatalf("failed to create mapping: %v", err)
 	}
@@ -178,6 +179,14 @@ func TestExtractorExtract(t *testing.T) {
 						},
 					},
 				},
+				defaultPreemptionCountMetric: &dto.MetricFamily{
+					Type: dto.MetricType_COUNTER.Enum(),
+					Metric: []*dto.Metric{
+						{
+							Counter: &dto.Counter{Value: ptr.To(7.0)},
+						},
+					},
+				},
 			},
 			wantErr: false,
 			updated: true,
@@ -221,10 +230,10 @@ func TestExtractorMultiEngine(t *testing.T) {
 
 	registry := NewMappingRegistry()
 	// Default mapping (vllm)
-	mDef, _ := NewMapping("vllm:num_requests_waiting", "vllm:num_requests_running", "", "", "")
+	mDef, _ := NewMapping("vllm:num_requests_waiting", "vllm:num_requests_running", "", "", "", "")
 	_ = registry.Register(DefaultEngineType, mDef)
 	// SGLang mapping
-	mSgl, _ := NewMapping("sglang:num_queue_reqs", "sglang:num_running_reqs", "", "", "")
+	mSgl, _ := NewMapping("sglang:num_queue_reqs", "sglang:num_running_reqs", "", "", "", "")
 	_ = registry.Register("sglang", mSgl)
 
 	extractor, _ := NewCoreMetricsExtractor(registry, "")
@@ -273,7 +282,7 @@ func TestBackwardCompatibility(t *testing.T) {
 
 	registry := NewMappingRegistry()
 	// Default mapping (legacy behavior)
-	mDef, _ := NewMapping("vllm:num_requests_waiting", "", "", "", "")
+	mDef, _ := NewMapping("vllm:num_requests_waiting", "", "", "", "", "")
 	_ = registry.Register(DefaultEngineType, mDef)
 
 	extractor, _ := NewCoreMetricsExtractor(registry, "")
@@ -523,5 +532,110 @@ func TestCoreMetricsExtractorFactoryDefaultEngine(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestCoreMetricsExtractorFactoryPreemptionDefaultAndOverride(t *testing.T) {
+	t.Run("default vllm preemption metric is opt-in", func(t *testing.T) {
+		plugin, err := CoreMetricsExtractorFactory("test", nil, nil)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+
+		extractor, ok := plugin.(*Extractor)
+		if !ok {
+			t.Fatal("plugin is not an Extractor")
+		}
+
+		vllmMapping, found := extractor.registry.Get("vllm")
+		if !found {
+			t.Fatal("vllm mapping not found in registry")
+		}
+		if vllmMapping.PreemptionCount != nil {
+			t.Fatalf("expected default vllm preemption metric to be nil, got %+v", vllmMapping.PreemptionCount)
+		}
+	})
+
+	t.Run("custom vllm preemption metric can be configured", func(t *testing.T) {
+		params, err := json.Marshal(map[string]any{
+			"engineConfigs": []map[string]any{
+				{
+					"name":                "vllm",
+					"queuedRequestsSpec":  defaultTotalQueuedRequestsMetric,
+					"runningRequestsSpec": defaultTotalRunningRequestsMetric,
+					"preemptionCountSpec": defaultPreemptionCountMetric,
+				},
+			},
+		})
+		if err != nil {
+			t.Fatalf("failed to marshal params: %v", err)
+		}
+
+		plugin, err := CoreMetricsExtractorFactory("test", params, nil)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+
+		extractor, ok := plugin.(*Extractor)
+		if !ok {
+			t.Fatal("plugin is not an Extractor")
+		}
+
+		vllmMapping, found := extractor.registry.Get("vllm")
+		if !found {
+			t.Fatal("vllm mapping not found in registry")
+		}
+		if vllmMapping.PreemptionCount == nil {
+			t.Fatal("expected custom vllm preemption metric to be configured")
+		}
+		if vllmMapping.PreemptionCount.Name != defaultPreemptionCountMetric {
+			t.Fatalf("preemption metric = %q, want %q", vllmMapping.PreemptionCount.Name, defaultPreemptionCountMetric)
+		}
+	})
+}
+
+func TestExtractorExtractPreemptionCounter(t *testing.T) {
+	ctx := context.Background()
+
+	registry := NewMappingRegistry()
+	mapping, err := NewMapping("", "", "", defaultLoraInfoMetric, "", defaultPreemptionCountMetric)
+	if err != nil {
+		t.Fatalf("failed to create mapping: %v", err)
+	}
+	if err := registry.Register(DefaultEngineType, mapping); err != nil {
+		t.Fatalf("failed to register mapping: %v", err)
+	}
+
+	extractor, err := NewCoreMetricsExtractor(registry, "")
+	if err != nil {
+		t.Fatalf("failed to create extractor: %v", err)
+	}
+
+	endpoint := fwkdl.NewEndpoint(nil, nil)
+	data := sourcemetrics.PrometheusMetricMap{
+		defaultLoraInfoMetric: &dto.MetricFamily{
+			Type: dto.MetricType_GAUGE.Enum(),
+			Metric: []*dto.Metric{
+				{
+					Gauge: &dto.Gauge{Value: ptr.To(1.0)},
+				},
+			},
+		},
+		defaultPreemptionCountMetric: &dto.MetricFamily{
+			Type: dto.MetricType_COUNTER.Enum(),
+			Metric: []*dto.Metric{
+				{
+					Counter: &dto.Counter{Value: ptr.To(11.0)},
+				},
+			},
+		},
+	}
+
+	if err := extractor.Extract(ctx, data, endpoint); err != nil {
+		t.Fatalf("unexpected extract error: %v", err)
+	}
+
+	if got := endpoint.GetMetrics().PreemptionCount; got != 11 {
+		t.Fatalf("preemption count = %d, want 11", got)
 	}
 }

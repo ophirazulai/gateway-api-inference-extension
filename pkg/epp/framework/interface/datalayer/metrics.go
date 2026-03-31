@@ -35,6 +35,8 @@ type Metrics struct {
 	CacheBlockSize          int
 	// Number of GPU blocks in the model server for KV Cache.
 	CacheNumGPUBlocks int
+	// PreemptionCount is the cumulative number of preemption events from the model server.
+	PreemptionCount int
 
 	// UpdateTime records the last time when the metrics were updated.
 	UpdateTime time.Time
@@ -80,6 +82,7 @@ func (m *Metrics) Clone() *Metrics {
 		KvCacheMaxTokenCapacity: m.KvCacheMaxTokenCapacity,
 		CacheBlockSize:          m.CacheBlockSize,
 		CacheNumGPUBlocks:       m.CacheNumGPUBlocks,
+		PreemptionCount:         m.PreemptionCount,
 		UpdateTime:              m.UpdateTime,
 	}
 }
