@@ -18,6 +18,7 @@ package metrics
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -273,5 +274,185 @@ func TestProducesIncludesPreemptionCount(t *testing.T) {
 	}
 	if _, ok := value.(int); !ok {
 		t.Fatalf("expected %q to have int type, got %T", eppmetrics.PreemptionCountKey, value)
+	}
+}
+
+func TestExtractorExtractPreemptionValidation(t *testing.T) {
+	ctx := context.Background()
+
+	extractor, err := NewModelServerExtractor("", "", "", "", "", defaultPreemptionCountMetric)
+	if err != nil {
+		t.Fatalf("failed to create extractor: %v", err)
+	}
+
+	tests := []struct {
+		name    string
+		metric  *dto.Metric
+		mtype   dto.MetricType
+		wantErr string
+	}{
+		{
+			name:    "fractional preemption value",
+			metric:  &dto.Metric{Counter: &dto.Counter{Value: ptr.To(7.5)}},
+			mtype:   dto.MetricType_COUNTER,
+			wantErr: "must be an integer",
+		},
+		{
+			name:    "negative preemption value",
+			metric:  &dto.Metric{Counter: &dto.Counter{Value: ptr.To(-1.0)}},
+			mtype:   dto.MetricType_COUNTER,
+			wantErr: "must be non-negative",
+		},
+		{
+			name:    "unsupported preemption metric type",
+			metric:  &dto.Metric{Untyped: &dto.Untyped{Value: ptr.To(2.0)}},
+			mtype:   dto.MetricType_UNTYPED,
+			wantErr: "must be gauge or counter",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ep := fwkdl.NewEndpoint(nil, nil)
+			if ep == nil {
+				t.Fatal("expected non-nil endpoint")
+			}
+
+			err := extractor.Extract(ctx, PrometheusMetricMap{
+				defaultPreemptionCountMetric: {
+					Type: tt.mtype.Enum(),
+					Metric: []*dto.Metric{
+						tt.metric,
+					},
+				},
+			}, ep)
+
+			if err == nil {
+				t.Fatal("expected extraction error, got nil")
+			}
+			if !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("expected error to contain %q, got %v", tt.wantErr, err)
+			}
+
+			got := ep.GetMetrics()
+			if got.PreemptionCount != 0 {
+				t.Fatalf("preemption count should not be updated on invalid input: got=%d", got.PreemptionCount)
+			}
+			if !got.UpdateTime.IsZero() {
+				t.Fatal("update time should stay zero when extraction fails for all configured metrics")
+			}
+		})
+	}
+}
+
+func TestExtractorExtractLoRAResetsMaxWhenLabelMissing(t *testing.T) {
+	ctx := context.Background()
+
+	extractor, err := NewModelServerExtractor("", "", "", defaultLoraInfoMetric, "", "")
+	if err != nil {
+		t.Fatalf("failed to create extractor: %v", err)
+	}
+
+	ep := fwkdl.NewEndpoint(nil, nil)
+	if ep == nil {
+		t.Fatal("expected non-nil endpoint")
+	}
+
+	err = extractor.Extract(ctx, PrometheusMetricMap{
+		defaultLoraInfoMetric: {
+			Type: dto.MetricType_GAUGE.Enum(),
+			Metric: []*dto.Metric{
+				{
+					Label: []*dto.LabelPair{
+						{Name: proto.String(LoraInfoRunningAdaptersMetricName), Value: proto.String("lora-a")},
+						{Name: proto.String(LoraInfoMaxAdaptersMetricName), Value: proto.String("3")},
+					},
+				},
+			},
+		},
+	}, ep)
+	if err != nil {
+		t.Fatalf("unexpected error on first extract: %v", err)
+	}
+
+	err = extractor.Extract(ctx, PrometheusMetricMap{
+		defaultLoraInfoMetric: {
+			Type: dto.MetricType_GAUGE.Enum(),
+			Metric: []*dto.Metric{
+				{
+					Label: []*dto.LabelPair{
+						{Name: proto.String(LoraInfoRunningAdaptersMetricName), Value: proto.String("lora-b")},
+					},
+				},
+			},
+		},
+	}, ep)
+	if err != nil {
+		t.Fatalf("unexpected error on second extract: %v", err)
+	}
+
+	got := ep.GetMetrics()
+	if got.MaxActiveModels != 0 {
+		t.Fatalf("expected max active models to reset to 0 when label is missing, got %d", got.MaxActiveModels)
+	}
+	if diff := cmp.Diff(map[string]int{"lora-b": 0}, got.ActiveModels); diff != "" {
+		t.Fatalf("unexpected active models (-want +got):\n%s", diff)
+	}
+}
+
+func TestExtractorExtractCacheInfoResetsNumGPUBlocksWhenLabelMissing(t *testing.T) {
+	ctx := context.Background()
+
+	extractor, err := NewModelServerExtractor("", "", "", "", defaultCacheInfoMetric, "")
+	if err != nil {
+		t.Fatalf("failed to create extractor: %v", err)
+	}
+
+	ep := fwkdl.NewEndpoint(nil, nil)
+	if ep == nil {
+		t.Fatal("expected non-nil endpoint")
+	}
+
+	err = extractor.Extract(ctx, PrometheusMetricMap{
+		defaultCacheInfoMetric: {
+			Type: dto.MetricType_GAUGE.Enum(),
+			Metric: []*dto.Metric{
+				{
+					Label: []*dto.LabelPair{
+						{Name: proto.String(CacheConfigBlockSizeInfoMetricName), Value: proto.String("16")},
+						{Name: proto.String(CacheConfigNumGPUBlocksMetricName), Value: proto.String("1024")},
+					},
+					Gauge: &dto.Gauge{Value: ptr.To(1.0)},
+				},
+			},
+		},
+	}, ep)
+	if err != nil {
+		t.Fatalf("unexpected error on first extract: %v", err)
+	}
+
+	err = extractor.Extract(ctx, PrometheusMetricMap{
+		defaultCacheInfoMetric: {
+			Type: dto.MetricType_GAUGE.Enum(),
+			Metric: []*dto.Metric{
+				{
+					Label: []*dto.LabelPair{
+						{Name: proto.String(CacheConfigBlockSizeInfoMetricName), Value: proto.String("32")},
+					},
+					Gauge: &dto.Gauge{Value: ptr.To(1.0)},
+				},
+			},
+		},
+	}, ep)
+	if err != nil {
+		t.Fatalf("unexpected error on second extract: %v", err)
+	}
+
+	got := ep.GetMetrics()
+	if got.CacheBlockSize != 32 {
+		t.Fatalf("unexpected cache block size: got=%d want=%d", got.CacheBlockSize, 32)
+	}
+	if got.CacheNumGPUBlocks != 0 {
+		t.Fatalf("expected cache num GPU blocks to reset to 0 when label is missing, got %d", got.CacheNumGPUBlocks)
 	}
 }

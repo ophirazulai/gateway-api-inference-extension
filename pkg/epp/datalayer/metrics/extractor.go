@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"reflect"
 	"strconv"
 	"strings"
@@ -159,8 +160,15 @@ func (ext *Extractor) Extract(ctx context.Context, data any, ep fwkdl.Endpoint) 
 		if metric, err := spec.getLatestMetric(families); err != nil {
 			errs = append(errs, err)
 		} else {
-			clone.PreemptionCount = int(extractValue(metric))
-			updated = true
+			preemptionValue, err := extractValueAsGaugeOrCounter(metric, "preemption count")
+			if err != nil {
+				errs = append(errs, err)
+			} else if preemptionCount, err := toNonNegativeInt(preemptionValue, "preemption count"); err != nil {
+				errs = append(errs, err)
+			} else {
+				clone.PreemptionCount = preemptionCount
+				updated = true
+			}
 		}
 	}
 
@@ -181,6 +189,7 @@ func (ext *Extractor) Extract(ctx context.Context, data any, ep fwkdl.Endpoint) 
 func populateLoRAMetrics(clone *fwkdl.Metrics, metric *dto.Metric, errs *[]error) {
 	clone.ActiveModels = map[string]int{}
 	clone.WaitingModels = map[string]int{}
+	clone.MaxActiveModels = 0
 
 	for _, label := range metric.GetLabel() {
 		switch label.GetName() {
@@ -203,6 +212,7 @@ func populateLoRAMetrics(clone *fwkdl.Metrics, metric *dto.Metric, errs *[]error
 // populateCacheInfoMetrics updates the metrics with cache info from the metric labels.
 func populateCacheInfoMetrics(clone *fwkdl.Metrics, metric *dto.Metric, errs *[]error) {
 	clone.CacheBlockSize = 0
+	clone.CacheNumGPUBlocks = 0
 	for _, label := range metric.GetLabel() {
 		switch label.GetName() {
 		case CacheConfigBlockSizeInfoMetricName:
@@ -232,4 +242,37 @@ func addAdapters(m map[string]int, csv string) {
 			m[trimmed] = 0
 		}
 	}
+}
+
+// toNonNegativeInt validates that value is finite, non-negative and integral before conversion.
+func toNonNegativeInt(value float64, field string) (int, error) {
+	if math.IsNaN(value) || math.IsInf(value, 0) {
+		return 0, fmt.Errorf("%s is not a finite number: %v", field, value)
+	}
+	if value < 0 {
+		return 0, fmt.Errorf("%s must be non-negative, got %v", field, value)
+	}
+	if value != math.Trunc(value) {
+		return 0, fmt.Errorf("%s must be an integer, got %v", field, value)
+	}
+
+	maxInt := float64(int(^uint(0) >> 1))
+	if value > maxInt {
+		return 0, fmt.Errorf("%s value %v overflows int", field, value)
+	}
+	return int(value), nil
+}
+
+// extractValueAsGaugeOrCounter ensures the metric has a supported numeric value.
+func extractValueAsGaugeOrCounter(metric *dto.Metric, field string) (float64, error) {
+	if metric == nil {
+		return 0, fmt.Errorf("%s metric is nil", field)
+	}
+	if gauge := metric.GetGauge(); gauge != nil {
+		return gauge.GetValue(), nil
+	}
+	if counter := metric.GetCounter(); counter != nil {
+		return counter.GetValue(), nil
+	}
+	return 0, fmt.Errorf("%s metric must be gauge or counter", field)
 }
