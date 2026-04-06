@@ -62,6 +62,7 @@ func Produces() map[string]any {
 		metrics.WaitingModelsKey:       map[string]int{},
 		metrics.MaxActiveModelsKey:     int(0),
 		metrics.UpdateTimeKey:          time.Time{},
+		metrics.PreemptionCountKey:     int(0),
 	}
 }
 

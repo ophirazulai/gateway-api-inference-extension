@@ -40,27 +40,27 @@ type (
 	// Data source configuration parameters
 	metricsDatasourceParams struct {
 		// Scheme defines the protocol scheme used in metrics retrieval (e.g., "http").
-		Scheme string // `json:"scheme"`
+		Scheme string `json:"scheme"`
 		// Path defines the URL path used in metrics retrieval (e.g., "/metrics").
-		Path string // `json:"path"`
+		Path string `json:"path"`
 		// InsecureSkipVerify defines whether model server certificate should be verified or not.
-		InsecureSkipVerify bool // `json:"insecureSkipVerify"`
+		InsecureSkipVerify bool `json:"insecureSkipVerify"`
 	}
 
 	// Extractor configuration parameters
 	modelServerExtractorParams struct {
 		// QueueRequestsSpec defines the metric specification string for retrieving queued request count.
-		QueueRequestsSpec string // `json:"queuedRequestsSpec"`
+		QueueRequestsSpec string `json:"queuedRequestsSpec"`
 		// RunningRequestsSpec defines the metric specification string for retrieving running requests count.
-		RunningRequestsSpec string // `json:"runningRequestsSpec"`
+		RunningRequestsSpec string `json:"runningRequestsSpec"`
 		// KVUsage defines the metric specification string for retrieving KV cache usage.
-		KVUsageSpec string // `json:"kvUsageSpec"`
+		KVUsageSpec string `json:"kvUsageSpec"`
 		// LoRASpec defines the metric specification string for retrieving LoRA availability.
-		LoRASpec string // `json:"loraSpec"`
+		LoRASpec string `json:"loraSpec"`
 		// CacheInfoSpec defines the metrics specification string for retrieving KV cache configuration.
-		CacheInfoSpec string // `json:"cacheInfoSpec"`
+		CacheInfoSpec string `json:"cacheInfoSpec"`
 		// PreemptionCountSpec defines the metric specification string for retrieving preemption count.
-		PreemptionCountSpec string // `json:"preemptionCountSpec"`
+		PreemptionCountSpec string `json:"preemptionCountSpec"`
 	}
 )
 

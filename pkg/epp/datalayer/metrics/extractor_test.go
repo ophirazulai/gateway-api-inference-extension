@@ -26,6 +26,7 @@ import (
 	"k8s.io/utils/ptr"
 
 	fwkdl "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/datalayer"
+	eppmetrics "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/metrics"
 )
 
 const (
@@ -225,5 +226,52 @@ func TestExtractorExtract(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestExtractorExtractPreemptionOnlyConfigured(t *testing.T) {
+	ctx := context.Background()
+
+	extractor, err := NewModelServerExtractor("", "", "", "", "", defaultPreemptionCountMetric)
+	if err != nil {
+		t.Fatalf("failed to create extractor: %v", err)
+	}
+
+	ep := fwkdl.NewEndpoint(nil, nil)
+	if ep == nil {
+		t.Fatal("expected non-nil endpoint")
+	}
+
+	err = extractor.Extract(ctx, PrometheusMetricMap{
+		defaultPreemptionCountMetric: &dto.MetricFamily{
+			Type: dto.MetricType_COUNTER.Enum(),
+			Metric: []*dto.Metric{
+				{
+					Counter: &dto.Counter{Value: ptr.To(7.0)},
+				},
+			},
+		},
+	}, ep)
+	if err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+
+	got := ep.GetMetrics()
+	if got.PreemptionCount != 7 {
+		t.Fatalf("unexpected preemption count: got=%d want=%d", got.PreemptionCount, 7)
+	}
+	if got.UpdateTime.IsZero() {
+		t.Fatal("expected UpdateTime to be set after preemption update")
+	}
+}
+
+func TestProducesIncludesPreemptionCount(t *testing.T) {
+	produced := Produces()
+	value, ok := produced[eppmetrics.PreemptionCountKey]
+	if !ok {
+		t.Fatalf("expected %q in produced map", eppmetrics.PreemptionCountKey)
+	}
+	if _, ok := value.(int); !ok {
+		t.Fatalf("expected %q to have int type, got %T", eppmetrics.PreemptionCountKey, value)
 	}
 }

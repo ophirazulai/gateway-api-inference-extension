@@ -44,6 +44,7 @@ const (
 	ActiveModelsKey        = "ActiveModels"
 	WaitingModelsKey       = "WaitingModels"
 	UpdateTimeKey          = "UpdateTime"
+	PreemptionCountKey     = "PreemptionCount"
 
 	// Metric Type Values
 	TypeTPOT                   = "tpot"
